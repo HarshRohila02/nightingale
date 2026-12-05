@@ -45,7 +45,7 @@ from src.medical_kg.crosswalk import expand_case  # noqa: E402
 from src.medical_kg.neo4j_store import GraphUnavailable  # noqa: E402
 
 MISSING_SHOWN = 8
-DETAILED = 5
+DETAILED = 3
 
 st.set_page_config(page_title="Nightingale", page_icon="🩺", layout="wide")
 
@@ -192,11 +192,7 @@ for r in rows[:DETAILED]:
         with right:
             st.markdown("**? Expected, not recorded**")
             shown = r["missing"][:MISSING_SHOWN]
-            more = len(r["missing"]) - len(shown)
-            st.markdown(
-                "\n".join(f"- {s}" for s in shown) + (f"\n- …and {more} more" if more > 0 else "")
-                or "_nothing missing_"
-            )
+            st.markdown("\n".join(f"- {s}" for s in shown) or "_nothing missing_")
         if r["model_for"] or r["model_against"]:
             st.markdown(
                 "**The model's reasons**: "
