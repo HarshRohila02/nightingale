@@ -716,7 +716,9 @@ def test_an_examination_finding_says_check():
 
 
 @pytest.mark.skipif(importlib.util.find_spec("streamlit") is None, reason="needs Streamlit")
-def test_the_app_shows_the_block_on_the_stub_graph(monkeypatch):
+def test_the_app_no_longer_shows_the_block(monkeypatch):
+    """The owner had the "What to ask next" block taken off the dashboard on 2026-12-05. The
+    functions above still compute it, and the console demo still prints it."""
     from streamlit.testing.v1 import AppTest
 
     monkeypatch.setenv("NIGHTINGALE_GRAPH", "stub")
@@ -725,10 +727,9 @@ def test_the_app_shows_the_block_on_the_stub_graph(monkeypatch):
     assert not app.exception, app.exception
     app.selectbox(key="example").select("GC-002").run()
     assert not app.exception, app.exception
-    assert any(h.value == "What to ask next" for h in app.subheader)
+    assert not any(h.value == "What to ask next" for h in app.subheader)
     text = " ".join(m.value for m in app.markdown)
-    assert "Tests to consider" in text and "D-dimer" in text
-    assert "a yes favours" in text or "a no favours" in text
+    assert "Tests to consider" not in text and "Questions the knowledge graph" not in text
 
 
 # --------------------------------------------------------------------------- #

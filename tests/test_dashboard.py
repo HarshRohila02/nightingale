@@ -116,7 +116,7 @@ def test_the_app_runs_and_follows_an_example(monkeypatch):
     monkeypatch.setenv("NIGHTINGALE_GRAPH", "networkx")  # never reach for Aura in a test
     app = AppTest.from_file(str(APP), default_timeout=120).run()
     assert not app.exception, app.exception
-    assert any("decision support" in w.value.lower() for w in app.warning)  # the disclaimer
+    assert not app.warning, "the page draws no disclaimer banner (the owner, 2026-12-05)"
     app.selectbox(key="example").select("GC-003").run()
     assert not app.exception, app.exception
     table = app.dataframe[0].value
@@ -139,8 +139,11 @@ def test_the_credits_name_every_source_and_say_the_project_is_non_commercial():
     assert "Eka Care" in bodhi and "non-commercial" in bodhi.lower()
 
 
-def test_the_page_shows_the_credits():
+def test_the_page_shows_no_credits_box_and_no_explanation_section():
+    """The owner had both taken off the page on 2026-12-05; the credits text stays in
+    ``app/view.py`` and the explanation stays in the result, the API and the console demo."""
     source = APP.read_text(encoding="utf-8")
-    assert "credits_markdown()" in source and "Data sources, credits and licences" in source
+    assert "credits_markdown" not in source and "Data sources, credits" not in source
+    assert 'st.subheader("Explanation")' not in source
     # EXP-011's judging did not happen, so the page says the passages' relevance is unjudged.
     assert "has not been formally judged (EXP-011)" in source

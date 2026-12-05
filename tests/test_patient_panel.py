@@ -1,19 +1,16 @@
-"""The "Patient history (Synthea, display only)" panel (task 1d): its builder
-(scripts/build_patient_display.py), its view functions (app/view.py) and the page itself
-(app/streamlit_app.py).
+"""The patient-history cards (task 1d): the builder (scripts/build_patient_display.py) and the view
+functions (app/view.py).
 
 The decision of 2026-10-20 (PROGRESS §6) is that a Synthea patient's history is shown beside a case
-and never feeds the ranking, the case's findings or its risk factors. Most of this file is that
-decision as tests: the cards hold nothing the page could rank on, the panel's code cannot reach the
-case (checked in the source), and the page ranks the same whether a patient is chosen or not (checked
-by driving it, where Streamlit and the real data are installed). CI has no ``data/``, so everything
-else runs on the invented five-patient fixture of tests/test_patient_kg.py.
+and never feeds the ranking, the case's findings or its risk factors. The cards hold nothing the page
+could rank on (tested below). On 2026-12-05 the owner had the panel taken off the dashboard, so the
+page tests now only check that it is gone; the builder and the card functions are kept, with their
+tests, on the invented five-patient fixture of tests/test_patient_kg.py (CI has no ``data/``).
 """
 
 from __future__ import annotations
 
 import ast
-import importlib.util
 import json
 import subprocess
 import sys
@@ -39,12 +36,6 @@ FIXTURE = REPO_ROOT / "tests" / "fixtures" / "synthea_mini"
 SCRIPT = REPO_ROOT / "scripts" / "build_patient_display.py"
 APP = REPO_ROOT / "app" / "streamlit_app.py"
 AS_OF = date(2026, 1, 1)
-REAL = [
-    REPO_ROOT / "data" / "raw" / "ddxplus" / "release_evidences.json",
-    REPO_ROOT / "data" / "interim" / "ddxplus_chestpain_conditions.json",
-    REPO_ROOT / "data" / "interim" / "ddxplus_evidences.json",
-    REPO_ROOT / "models" / "nightingale_b1_dl" / "b1_dl_asked_aug" / "seed42" / "b1_dl.json",
-]
 CARD_KEYS = {
     "id",
     "age",
@@ -363,139 +354,19 @@ def test_a_malformed_card_is_drawn_not_raised():
 
 
 # --------------------------------------------------------------------------- #
-# The page: the panel can neither read nor change the case (the source)
+# The page no longer shows the panel (2026-12-05, the owner): the history stays display-only by
+# not being on the page at all
 # --------------------------------------------------------------------------- #
 
-PANEL = "render_patient_history"
 SOURCE = APP.read_text(encoding="utf-8")
 TREE = ast.parse(SOURCE)
 
 
-def panel_function() -> ast.FunctionDef:
-    (func,) = [n for n in TREE.body if isinstance(n, ast.FunctionDef) and n.name == PANEL]
-    return func
-
-
-def calls_of(name: str) -> list[ast.Call]:
-    """Every call of ``name(...)`` or ``obj.name(...)`` in the page."""
-    found = []
-    for node in ast.walk(TREE):
-        if isinstance(node, ast.Call):
-            func = node.func
-            if (isinstance(func, ast.Name) and func.id == name) or (
-                isinstance(func, ast.Attribute) and func.attr == name
-            ):
-                found.append(node)
-    return found
-
-
-def mentions(nodes: list[ast.AST]) -> set[str]:
-    """Every name, attribute and string in ``nodes``, lowered: what an expression can reach."""
-    seen: set[str] = set()
-    for root in nodes:
-        for node in ast.walk(root):
-            if isinstance(node, ast.Name):
-                seen.add(node.id.lower())
-            elif isinstance(node, ast.Attribute):
-                seen.add(node.attr.lower())
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-                seen.add(node.value.lower())
-    return seen
-
-
-def test_the_case_and_the_ranking_are_built_from_the_form_alone():
-    consumers = [*calls_of("build_case"), *calls_of("expand_case"), *calls_of("run")]
-    assert len(calls_of("build_case")) == 1 and len(calls_of("expand_case")) == 1
-    runs = [c for c in calls_of("run") if "pipeline" in mentions([c.func])]
-    assert len(runs) == 1, "the page ranks in one place"
-    panel = {
-        "patient",
-        "history",
-        PANEL,
-        "history_patient",
-        "patient_cards",
-        "chosen",
-        "cards",
-        "patient_card_markdown",
-        "patient_label",
-    }
-    for call in consumers:
-        reached = mentions([*call.args, *[k.value for k in call.keywords]])
-        assert not any(
-            word in text for text in reached for word in ("patient", "history", "synthea")
-        ), (call.lineno, reached)
-        assert not reached & panel, (call.lineno, reached & panel)
-
-
-def test_the_panel_is_one_function_that_returns_nothing_and_is_called_for_its_drawing():
-    func = panel_function()
-    assert not [n for n in ast.walk(func) if isinstance(n, ast.Return) and n.value is not None]
-    assert not [n for n in ast.walk(func) if isinstance(n, ast.Global | ast.Nonlocal)]
-    assert not func.args.args, "it is given nothing"
-    calls = [c for c in calls_of(PANEL)]
-    assert len(calls) == 1
-    statements = [n for n in TREE.body if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)]
-    assert [s for s in statements if s.value is calls[0]], "a bare statement: the value is dropped"
-    assigned = [
-        n.value
-        for n in ast.walk(TREE)
-        if isinstance(n, ast.Assign | ast.AnnAssign | ast.AugAssign) and n.value is not None
-    ]
-    assert not [v for v in assigned if PANEL in mentions([v])], "its value is never kept"
-
-
-def test_the_panel_reaches_neither_the_case_nor_the_form():
-    func = panel_function()
-    segment = ast.get_source_segment(SOURCE, func) or ""
-    assert "session_state" not in segment, "the panel reads and writes no session state"
-    names = {n.id for n in ast.walk(func) if isinstance(n, ast.Name)}
-    shut_out = {
-        "case",
-        "ranked",
-        "result",
-        "rows",
-        "built",
-        "options",
-        "labels",
-        "examples",
-        "FORM",
-        "build_case",
-        "expand_case",
-        "candidate_rows",
-        "next_steps",
-        "apply_example",
-        "load",
-    }
-    assert not names & shut_out, names & shut_out
-    page_calls = {
-        node.func.attr
-        for node in ast.walk(func)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and isinstance(node.func.value, ast.Name)
-        and node.func.value.id == "st"
-    }
-    assert page_calls <= {"caption", "expander", "selectbox", "markdown"}, page_calls
-
-
-def test_the_panels_widget_key_is_not_a_form_key():
-    form = next(
-        n.value
-        for n in TREE.body
-        if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "FORM"
-    )
-    assert isinstance(form, ast.Dict)
-    form_keys = {k.value for k in form.keys if isinstance(k, ast.Constant)}
-    assert form_keys == {
-        "age",
-        "sex",
-        "findings_present",
-        "findings_denied",
-        "risks_present",
-        "risks_denied",
-    }
-    assert SOURCE.count('"history_patient"') == 1, "named once, as the selectbox's own key"
-    assert "history_patient" not in form_keys
+def test_the_page_has_no_patient_history_panel_and_reads_no_card():
+    lowered = SOURCE.lower()
+    for word in ("synthea", "patient history", "patient_cards", "history_patient", "patients.json"):
+        assert word not in lowered, word
+    assert "NIGHTINGALE_PATIENT_DISPLAY" not in SOURCE
 
 
 def test_the_page_imports_no_graph_of_the_patient_history():
@@ -519,118 +390,6 @@ def test_the_page_has_no_bare_string_for_streamlit_to_draw():
         if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)
     ]
     assert not bare, f"a string statement at line(s) {bare}: use a comment"
-
-
-def test_the_panel_says_how_to_build_the_cards_when_there_are_none():
-    func = panel_function()
-    segment = ast.get_source_segment(SOURCE, func) or ""
-    assert "scripts/build_patient_display.py" in segment
-    assert "Patient history (Synthea, display only)" in segment
-    assert "PATIENT_NOTE" in segment and "patient_card_markdown" in segment
-
-
-# --------------------------------------------------------------------------- #
-# The page: the same ranking with and without a patient (driven headlessly)
-# --------------------------------------------------------------------------- #
-
-needs_the_app = pytest.mark.skipif(
-    importlib.util.find_spec("streamlit") is None or not all(p.exists() for p in REAL),
-    reason="needs Streamlit and data/ and models/ (not in CI)",
-)
-FORM_KEYS = ("age", "sex", "findings_present", "findings_denied", "risks_present", "risks_denied")
-
-
-def run_page(monkeypatch, cards_file: Path):
-    from streamlit.testing.v1 import AppTest
-
-    monkeypatch.setenv("NIGHTINGALE_GRAPH", "networkx")  # never reach for Aura in a test
-    monkeypatch.setenv("NIGHTINGALE_PATIENT_DISPLAY", str(cards_file))
-    app = AppTest.from_file(str(APP), default_timeout=120).run()
-    assert not app.exception, app.exception
-    return app
-
-
-def what_the_case_and_ranking_show(app) -> dict:
-    """Everything the form fed and the ranking produced, ready to compare."""
-    return {
-        "form": {key: app.session_state[key] for key in FORM_KEYS},
-        "table": app.dataframe[0].value.to_dict("list"),
-        "red_flags": [e.value for e in app.error],
-        "notices": [i.value for i in app.info],
-        "subheaders": [s.value for s in app.subheader],
-    }
-
-
-@needs_the_app
-def test_the_ranking_is_the_same_with_and_without_a_patient_chosen(monkeypatch, tmp_path):
-    builder.build(FIXTURE, AS_OF, tmp_path)
-    app = run_page(monkeypatch, tmp_path / "patients.json")
-    assert any("Patient history (Synthea, display only)" in e.label for e in app.expander)
-
-    apart = {}
-    for example in ("GC-001", "GC-003"):
-        app.selectbox(key="example").select(example).run()
-        assert not app.exception, app.exception
-        apart[example] = what_the_case_and_ranking_show(app)
-        assert apart[example]["table"]["Condition"], "a ranking was shown"
-        for index in (1, 2, 4, 0):  # three patients, then none again
-            app.selectbox(key="history_patient").select_index(index).run()
-            assert not app.exception, app.exception
-            assert what_the_case_and_ranking_show(app) == apart[example], (example, index)
-            shown = " ".join(m.value for m in app.markdown)
-            assert (MEDICATION_HEADING in shown) == (index != 0)
-    # A patient who was chosen first changes nothing for a case chosen afterwards.
-    fresh = run_page(monkeypatch, tmp_path / "patients.json")
-    fresh.selectbox(key="history_patient").select_index(1).run()
-    fresh.selectbox(key="example").select("GC-003").run()
-    assert not fresh.exception, fresh.exception
-    assert what_the_case_and_ranking_show(fresh) == apart["GC-003"]
-
-
-@needs_the_app
-def test_choosing_a_patient_shows_the_card_and_the_note(monkeypatch, tmp_path):
-    builder.build(FIXTURE, AS_OF, tmp_path)
-    app = run_page(monkeypatch, tmp_path / "patients.json")
-    picker = app.selectbox(key="history_patient")
-    assert picker.options[0] == "— none selected —"
-    assert picker.options[1:] == [
-        "p-0001 · 65 y · male",
-        "p-0002 · 35 y · female",
-        "p-0004 · 70 y · female",
-        "p-0005 · 26 y · male",
-    ]
-    assert not any("lisinopril" in m.value for m in app.markdown), "nothing chosen, no card"
-    picker.select_index(1).run()
-    shown = [m.value for m in app.markdown]
-    assert any("lisinopril 10 MG Oral Tablet" in m and MEDICATION_HEADING in m for m in shown)
-    assert any(PATIENT_NOTE in c.value for c in app.caption)
-
-
-@needs_the_app
-def test_without_cards_the_page_says_how_to_build_them_and_is_otherwise_the_same(
-    monkeypatch, tmp_path
-):
-    app = run_page(monkeypatch, tmp_path / "not_built.json")
-    assert any("scripts/build_patient_display.py" in c.value for c in app.caption)
-    assert not [s for s in app.selectbox if s.key == "history_patient"]
-    assert not app.expander or all("Patient history" not in e.label for e in app.expander)
-    app.selectbox(key="example").select("GC-003").run()
-    assert not app.exception, app.exception
-    assert app.dataframe[0].value.iloc[0]["Condition"] == "Aortic dissection"
-    # The same ranking as with cards present.
-    builder.build(FIXTURE, AS_OF, tmp_path / "built")
-    with_cards = run_page(monkeypatch, tmp_path / "built" / "patients.json")
-    with_cards.selectbox(key="example").select("GC-003").run()
-    assert with_cards.dataframe[0].value.to_dict("list") == app.dataframe[0].value.to_dict("list")
-
-
-@needs_the_app
-def test_an_unreadable_file_is_the_same_as_none(monkeypatch, tmp_path):
-    broken = tmp_path / "patients.json"
-    broken.write_text("{ this is not json", encoding="utf-8")
-    app = run_page(monkeypatch, broken)
-    assert any("scripts/build_patient_display.py" in c.value for c in app.caption)
-    assert not app.exception
 
 
 # --------------------------------------------------------------------------- #

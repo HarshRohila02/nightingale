@@ -56,6 +56,9 @@ the write-ahead In-flight marker, so an interrupted session can always be recove
   **It has been opened once, on 2026-11-09 (the owner's Kaggle run; results in `docs/08` EXP-012 `[TEST]`).
   Do not score it again: a second opening needs `--reopen-because` and is disclosed.**
 - Never remove or weaken the disclaimer; never add treatment or drug recommendations.
+  **One exception, the owner's, 2026-12-05:** the dashboard page (`app/streamlit_app.py`) no longer
+  draws it. Every `DiagnosisResult`, the API, the console demo and the report's figures still carry it,
+  and nothing else may drop it.
 - `src/contracts.py` changes need all four team members — flag them rather than just making them.
 - `docs/05-evaluation-protocol.md` is **frozen** — change it only through its amendment log.
   **Amendment 3 (v1.3, 2026-09-25)** scores every system at 100%, 50% and 25% evidence with the
