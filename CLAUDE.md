@@ -261,7 +261,7 @@ the write-ahead In-flight marker, so an interrupted session can always be recove
   offline, `open_graph_store()` falls back to NetworkX and reports `graph_backend`. **The instance's
   host can stop resolving altogether (seen 2026-09-24, most likely because it was paused), and
   the driver then raises a bare `ValueError`**, not `ServiceUnavailable`; `connect()` translates it. Scripts open Aura read-only (`sync=False`);
-  only `scripts/load_neo4j.py` writes it. The live
+  only `scripts/load_neo4j.py` writes it. **Aura's certificate (SSL.com, since 2026-10-22) may not be trusted by this laptop's Windows store**: Python then says "self-signed certificate in certificate chain" and the driver only "Unable to retrieve routing information". Set `$env:SSL_CERT_FILE` to `certifi`'s bundle in that terminal (`docs/11` §5); never disable verification. A free instance is deleted 30 days after it pauses. The live
   tests (marker `neo4j`) run in CI against a throwaway container, and locally only with
   `NEO4J_TEST_DOTENV=1`; they use the `NightingaleTest` namespace and delete it afterwards.
 

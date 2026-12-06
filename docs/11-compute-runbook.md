@@ -627,6 +627,14 @@ Neo4j.
 ./.venv/Scripts/python.exe scripts/load_neo4j.py --check  # compares, never writes
 ```
 
+**Certificate trust (found 2026-12-06).** Neo4j's server certificate is issued by SSL.com, whose root a Windows machine may not yet have in its store. Python then fails with "self-signed certificate in certificate chain", and the driver reports only "Unable to retrieve routing information" (the store says Aura "may be paused"; it need not be). A network test (`socket` to the instance's port 7687) succeeds, so test the certificate, not the network. The fix touches no code and no Windows setting: in the terminal that runs the script, set `SSL_CERT_FILE` to the `certifi` bundle that comes with the project's environment:
+
+```powershell
+$env:SSL_CERT_FILE = (.\.venv\Scripts\python.exe -c "import certifi; print(certifi.where())")
+```
+
+Never use `neo4j+ssc` or `TrustAll`: they switch certificate checking off.
+
 To look at the graph, open the instance's query tool in the console and run
 `MATCH (c:CardiacKG:Condition)-[r]->(x) RETURN c, r, x LIMIT 100`. On AuraDB the home database
 is named after the instance id, not `neo4j`, so leave `NEO4J_DATABASE` empty in `.env`.
